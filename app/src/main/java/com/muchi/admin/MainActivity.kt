@@ -168,7 +168,7 @@ private fun AdminRoot(api: AdminApi) {
             task {
                 api.login(email, pass)
                 val o = api.call("dashboard")
-                videos = o.optInt("totalVideos"); successToday = o.optInt("successfulTransactionsToday"); logs = o.toLogs()
+                videos = o.optInt("totalVideos"); successToday = o.optInt("successfulTransactionsToday"); successAll = o.optInt("totalSuccessfulTransactions"); logs = o.toLogs()
                 logged = true
             }
         }
