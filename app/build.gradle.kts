@@ -12,8 +12,8 @@ android {
         applicationId = "com.muchi.admin"
         minSdk = 24
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.0.2"
         buildConfigField("String", "SUPABASE_URL", "\"https://odxgthsecijktkkubjwf.supabase.co\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"sb_publishable_PA474FOyjVttQPBnAfsGAA_nkEVbAdI\"")
         buildConfigField("String", "ADMIN_FUNCTION", "\"admin-api\"")
