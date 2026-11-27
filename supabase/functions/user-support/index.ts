@@ -35,6 +35,25 @@ Deno.serve(async (req: Request) => {
       .select("account_id").eq("user_id", userId).single();
     if (profileError) throw profileError;
 
+    if (body.action === "account_status") {
+      const { data: account, error: accountError } = await admin.from("poco_profiles")
+        .select("plan,pro_expires_at,pro_permanent,status,ban_reason,daily_used")
+        .eq("user_id", userId).single();
+      if (accountError) throw accountError;
+      const activePro = account.plan === "pro" &&
+        (account.pro_permanent === true ||
+          (account.pro_expires_at && new Date(account.pro_expires_at).getTime() > Date.now()));
+      return response({
+        ok: true,
+        plan: activePro ? "pro" : "free",
+        proExpiresAt: account.pro_expires_at,
+        proPermanent: account.pro_permanent === true,
+        status: account.status ?? "active",
+        banReason: account.ban_reason,
+        dailyUsed: account.daily_used ?? 0
+      });
+    }
+
     if (body.action === "report_error") {
       const { count, error: countError } = await admin.from("error_logs").select("id", { count: "exact", head: true })
         .eq("user_id", userId).gte("created_at", new Date(Date.now() - 60 * 60 * 1000).toISOString());
