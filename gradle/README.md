@@ -1,0 +1,1 @@
+Gradle wrapper is intentionally omitted in this first bootstrap commit. GitHub Actions installs Gradle 8.9 explicitly; Android Studio can import the project and configure Gradle 8.9.
