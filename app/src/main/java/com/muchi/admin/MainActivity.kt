@@ -66,6 +66,20 @@ private class AdminApi(context: android.content.Context) {
         token!!
     }
 
+    suspend fun sendPasswordRecovery(email: String) = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("email", email).toString()
+        val req = Request.Builder().url(BuildConfig.SUPABASE_URL + "/auth/v1/recover")
+            .addHeader("apikey", BuildConfig.SUPABASE_ANON_KEY)
+            .addHeader("Content-Type", "application/json")
+            .post(body.toRequestBody("application/json".toMediaType())).build()
+        val response = http.newCall(req).execute()
+        val raw = response.body?.string().orEmpty()
+        if (!response.isSuccessful) {
+            val detail = runCatching { JSONObject(raw).optString("msg").ifBlank { JSONObject(raw).optString("message") } }.getOrDefault("")
+            throw IOException("Không gửi được email khôi phục (HTTP " + response.code + "). " + detail)
+        }
+    }
+
     suspend fun call(action: String, values: JSONObject = JSONObject()) = withContext(Dispatchers.IO) {
         val access = token ?: throw IOException("Phiên đăng nhập đã hết hạn")
         values.put("action", action)
@@ -136,6 +150,7 @@ private fun AdminRoot(api: AdminApi) {
     var tab by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    var recoveryMessage by remember { mutableStateOf("") }
     var videos by remember { mutableIntStateOf(0) }
     var successToday by remember { mutableIntStateOf(0) }
     var successAll by remember { mutableIntStateOf(0) }
@@ -164,14 +179,21 @@ private fun AdminRoot(api: AdminApi) {
     fun refreshSupport() = task { tickets = api.call("tickets").toTickets(); transactions = api.call("transactions").toTransactions() }
 
     if (!logged) {
-        LoginPage(busy, error) { email, pass ->
+        LoginPage(busy, error, recoveryMessage, { email, pass ->
+            recoveryMessage = ""
             task {
                 api.login(email, pass)
                 val o = api.call("dashboard")
                 videos = o.optInt("totalVideos"); successToday = o.optInt("successfulTransactionsToday"); successAll = o.optInt("totalSuccessfulTransactions"); logs = o.toLogs()
                 logged = true
             }
-        }
+        }, { email ->
+            recoveryMessage = ""
+            task {
+                api.sendPasswordRecovery(email)
+                recoveryMessage = "Đã gửi yêu cầu khôi phục đến $email. Hãy kiểm tra Hộp thư đến và Spam để mở liên kết đặt lại mật khẩu."
+            }
+        })
         return
     }
 
@@ -250,19 +272,35 @@ private fun AdminRoot(api: AdminApi) {
 }
 
 @Composable
-private fun LoginPage(busy: Boolean, error: String, submit: (String, String) -> Unit) {
-    var email by remember { mutableStateOf("") }; var password by remember { mutableStateOf("") }
+private fun LoginPage(
+    busy: Boolean,
+    error: String,
+    recoveryMessage: String,
+    submit: (String, String) -> Unit,
+    recover: (String) -> Unit
+) {
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
     Box(Modifier.fillMaxSize().background(SurfaceBg), contentAlignment = Alignment.Center) {
         Card(Modifier.fillMaxWidth().padding(22.dp)) {
             Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
                 Text("MuChi Admin", fontSize = 26.sp, fontWeight = FontWeight.Bold)
                 Text("Đăng nhập tài khoản quản trị", color = Muted, fontSize = 13.sp)
-                OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("Email") }, singleLine = true)
-                OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Mật khẩu") }, singleLine = true)
+                OutlinedTextField(email, { email = it; }, Modifier.fillMaxWidth(), label = { Text("Email") }, singleLine = true, enabled = !busy)
+                OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Mật khẩu") }, singleLine = true, enabled = !busy)
                 if (error.isNotBlank()) Text(error, color = Red, fontSize = 13.sp)
+                if (recoveryMessage.isNotBlank()) Text(recoveryMessage, color = Green, fontSize = 12.sp)
                 Button(onClick = { submit(email.trim(), password) }, Modifier.fillMaxWidth(), enabled = !busy && email.contains("@") && password.isNotBlank()) {
-                    Text(if (busy) "Đang đăng nhập…" else "Đăng nhập")
+                    Text(if (busy) "Đang xử lý…" else "Đăng nhập")
                 }
+                TextButton(
+                    onClick = { recover(email.trim()) },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy && email.contains("@")
+                ) {
+                    Text("Quên mật khẩu? Gửi email khôi phục")
+                }
+                Text("Nhập đúng email tài khoản đã đăng ký. Nếu không thấy thư, hãy kiểm tra Spam.", color = Muted, fontSize = 11.sp)
             }
         }
     }
