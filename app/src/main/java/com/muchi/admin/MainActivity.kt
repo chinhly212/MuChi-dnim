@@ -138,6 +138,7 @@ private fun AdminRoot(api: AdminApi) {
     var error by remember { mutableStateOf("") }
     var videos by remember { mutableIntStateOf(0) }
     var successToday by remember { mutableIntStateOf(0) }
+    var successAll by remember { mutableIntStateOf(0) }
     var logs by remember { mutableStateOf(emptyList<ErrorRow>()) }
     var users by remember { mutableStateOf(emptyList<UserRow>()) }
     var tickets by remember { mutableStateOf(emptyList<TicketRow>()) }
@@ -157,7 +158,7 @@ private fun AdminRoot(api: AdminApi) {
     }
     fun refreshDashboard() = task {
         val o = api.call("dashboard")
-        videos = o.optInt("totalVideos"); successToday = o.optInt("successfulTransactionsToday"); logs = o.toLogs()
+        videos = o.optInt("totalVideos"); successToday = o.optInt("successfulTransactionsToday"); successAll = o.optInt("totalSuccessfulTransactions"); logs = o.toLogs()
     }
     fun refreshUsers(term: String = query) = task { users = api.call("users", JSONObject().put("query", term)).toUsers() }
     fun refreshSupport() = task { tickets = api.call("tickets").toTickets(); transactions = api.call("transactions").toTransactions() }
@@ -178,7 +179,7 @@ private fun AdminRoot(api: AdminApi) {
         if (logged) {
             try {
                 val d = api.call("dashboard")
-                videos = d.optInt("totalVideos"); successToday = d.optInt("successfulTransactionsToday"); logs = d.toLogs()
+                videos = d.optInt("totalVideos"); successToday = d.optInt("successfulTransactionsToday"); successAll = d.optInt("totalSuccessfulTransactions"); logs = d.toLogs()
                 users = api.call("users").toUsers()
                 tickets = api.call("tickets").toTickets()
                 transactions = api.call("transactions").toTransactions()
@@ -213,7 +214,7 @@ private fun AdminRoot(api: AdminApi) {
             if (error.isNotBlank()) Text(error, Modifier.fillMaxWidth().padding(12.dp), color = Red, fontSize = 13.sp)
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Ink)
             when (tab) {
-                0 -> DashboardPage(videos, successToday, logs, { refreshDashboard() }, { id ->
+                0 -> DashboardPage(videos, successToday, successAll, logs, { refreshDashboard() }, { id ->
                     task { api.call("delete_error_log", JSONObject().put("id", id)); logs = logs.filterNot { it.id == id } }
                 })
                 1 -> UsersPage(query, users, { query = it }, { refreshUsers(query) }, { chosenUser = it })
@@ -226,8 +227,9 @@ private fun AdminRoot(api: AdminApi) {
         UserDialog(user, busy, { chosenUser = null }) { action, extra ->
             task {
                 api.call(action, extra.put("userId", user.userId))
-                val detail = api.call("user_detail", JSONObject().put("userId", user.userId)).optJSONObject("profile")
-                if (detail != null) chosenUser = detail.toUser()
+                val detailResponse = api.call("user_detail", JSONObject().put("userId", user.userId))
+                val detail = detailResponse.optJSONObject("profile")
+                if (detail != null) chosenUser = detail.put("email", detailResponse.optString("email")).toUser()
                 users = api.call("users", JSONObject().put("query", query)).toUsers()
             }
         }
@@ -267,7 +269,7 @@ private fun LoginPage(busy: Boolean, error: String, submit: (String, String) -> 
 }
 
 @Composable
-private fun DashboardPage(videos: Int, today: Int, logs: List<ErrorRow>, refresh: () -> Unit, delete: (Long) -> Unit) {
+private fun DashboardPage(videos: Int, today: Int, allSuccess: Int, logs: List<ErrorRow>, refresh: () -> Unit, delete: (Long) -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(15.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
         item { Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Tổng quan hệ thống", Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -275,8 +277,9 @@ private fun DashboardPage(videos: Int, today: Int, logs: List<ErrorRow>, refresh
         } }
         item { Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             StatCard("Tổng video", videos.toString(), Modifier.weight(1f))
-            StatCard("Giao dịch thành công hôm nay", today.toString(), Modifier.weight(1f))
+            StatCard("Tổng giao dịch thành công", allSuccess.toString(), Modifier.weight(1f))
         } }
+        item { StatCard("Giao dịch thành công hôm nay", today.toString(), Modifier.fillMaxWidth()) }
         item { Text("Báo lỗi hệ thống", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
         if (logs.isEmpty()) item { Empty("Chưa có log lỗi.") }
         items(logs, key = { it.id }) { log ->
