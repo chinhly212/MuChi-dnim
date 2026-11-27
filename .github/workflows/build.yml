@@ -1,4 +1,4 @@
-name: Build MuChi Admin APK
+name: Build and publish MuChi Admin APK
 
 on:
   push:
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: muchi-admin-build-${{ github.ref }}
@@ -36,10 +36,24 @@ jobs:
       - name: Build debug APK
         run: gradle --no-daemon --parallel assembleDebug
 
+      - name: Rename APK for release
+        run: cp app/build/outputs/apk/debug/app-debug.apk MuChi-Admin-1.0.1.apk
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: muchi-admin-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: MuChi-Admin-1.0.1
+          path: MuChi-Admin-1.0.1.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: admin-v1.0.1
+          name: MuChi Admin 1.0.1
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
+          files: MuChi-Admin-1.0.1.apk
+          fail_on_unmatched_files: true
