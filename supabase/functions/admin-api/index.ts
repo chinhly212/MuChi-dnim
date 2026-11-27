@@ -80,15 +80,17 @@ Deno.serve(async (req: Request) => {
     const action = String(body.action ?? "");
 
     if (action === "dashboard") {
-      const [videos, transactions, errors] = await Promise.all([
+      const [videos, transactionsToday, transactionsAll, errors] = await Promise.all([
         admin.from("videos").select("id", { count: "exact", head: true }),
         admin.from("transactions").select("id", { count: "exact", head: true })
           .eq("status", "success").gte("created_at", todayVietnamStart()),
+        admin.from("transactions").select("id", { count: "exact", head: true }).eq("status", "success"),
         admin.from("error_logs").select("id,user_id,account_id,http_status,error_code,message,created_at")
           .order("created_at", { ascending: false }).limit(30),
       ]);
       if (videos.error) throw videos.error;
-      if (transactions.error) throw transactions.error;
+      if (transactionsToday.error) throw transactionsToday.error;
+      if (transactionsAll.error) throw transactionsAll.error;
       if (errors.error) throw errors.error;
       const ids = [...new Set((errors.data ?? []).map((x: any) => x.user_id).filter(Boolean))];
       const profiles = ids.length
@@ -98,7 +100,8 @@ Deno.serve(async (req: Request) => {
       const profileMap = new Map((profiles.data ?? []).map((p: any) => [p.user_id, p]));
       return json({
         totalVideos: videos.count ?? 0,
-        successfulTransactionsToday: transactions.count ?? 0,
+        successfulTransactionsToday: transactionsToday.count ?? 0,
+        totalSuccessfulTransactions: transactionsAll.count ?? 0,
         errorLogs: (errors.data ?? []).map((e: any) => ({
           ...e, profile: profileMap.get(e.user_id) ?? null,
         })),
