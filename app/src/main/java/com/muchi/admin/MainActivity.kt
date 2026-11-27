@@ -375,9 +375,19 @@ private fun UserDialog(user: UserRow, busy: Boolean, close: () -> Unit, action: 
                 Divider()
                 Text("Khóa / mở khóa tài khoản", fontWeight = FontWeight.SemiBold)
                 OutlinedTextField(reason, { reason = it }, Modifier.fillMaxWidth(), label = { Text("Lý do khóa") }, minLines = 2)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Button(enabled = !busy && reason.isNotBlank(), onClick = { action("set_ban", JSONObject().put("banned", true).put("reason", reason)) }) { Text("Khóa") }
-                    OutlinedButton(enabled = !busy, onClick = { action("set_ban", JSONObject().put("banned", false)) }) { Text("Mở khóa") }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(if (user.status == "banned") "Đang khóa tài khoản" else "Tài khoản đang hoạt động", fontWeight = FontWeight.Medium)
+                        Text("Bật để khóa, tắt để mở khóa", color = Muted, fontSize = 11.sp)
+                    }
+                    Switch(
+                        checked = user.status == "banned",
+                        onCheckedChange = { checked ->
+                            if (checked) action("set_ban", JSONObject().put("banned", true).put("reason", reason))
+                            else action("set_ban", JSONObject().put("banned", false))
+                        },
+                        enabled = !busy && (user.status == "banned" || reason.isNotBlank())
+                    )
                 }
                 Divider()
                 Text("Hỗ trợ kỹ thuật", fontWeight = FontWeight.SemiBold)
